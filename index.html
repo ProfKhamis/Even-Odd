@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOVEREIGN V72 | LEDGER</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #00d2ff; --success: #00ff88; --danger: #ff4b2b; --ghost: #a855f7; --bg: #050608; --card-bg: #0d1117; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { background: var(--bg); color: #fff; font-family: 'Inter', sans-serif; margin: 0; padding: 10px; }
+        .container { width: 100%; max-width: 480px; margin: auto; display: flex; flex-direction: column; gap: 10px; }
+        .card { background: var(--card-bg); border: 1px solid #1f2937; border-radius: 16px; padding: 15px; text-align: center; position: relative; }
+        
+        #digit { font-family: 'Orbitron'; font-size: 5rem; font-weight: 700; margin: 5px 0; transition: color 0.2s; }
+        .heatmap { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; margin-top: 10px; background: #000; padding: 5px; border-radius: 8px; }
+        .h-item { font-size: 0.5rem; padding: 4px 0; background: #1a1c22; color: #555; border-radius: 2px; font-family: 'Orbitron'; }
+        .h-item.hot { color: var(--success); border-bottom: 2px solid var(--success); }
+        .ghost-badge { position: absolute; top: 10px; right: 10px; background: var(--ghost); color: #fff; font-size: 0.5rem; padding: 3px 8px; border-radius: 20px; font-family: 'Orbitron'; display: none; }
+        .ghost-active .ghost-badge { display: block; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        
+        .ledger-container { max-height: 250px; overflow-y: auto; margin-top: 10px; border-radius: 12px; background: #000; border: 1px solid #1f2937; }
+        .plan-table-container { max-height: 200px; overflow-y: auto; margin-top: 15px; border-radius: 8px; background: #000; border: 1px solid #1f2937; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.65rem; text-align: left; }
+        th { background: #161b22; color: var(--primary); padding: 8px; font-family: 'Orbitron'; position: sticky; top: 0; z-index: 10; text-align: center; font-size: 0.55rem; }
+        td { padding: 6px 8px; border-bottom: 1px solid #1f2937; font-family: 'Orbitron'; text-align: center;}
+        .win { color: var(--success); font-weight: bold; } .loss { color: var(--danger); }
+        .plan-active-row { background-color: rgba(168, 85, 247, 0.15); border-left: 3px solid var(--ghost); }
+
+        .dot-grid { display: flex; justify-content: center; gap: 8px; margin: 10px 0; }
+        .dot { width: 14px; height: 14px; border-radius: 50%; background: #1a1c22; border: 1px solid #333; }
+        .dot.active { background: var(--danger); box-shadow: 0 0 12px var(--danger); }
+        #hud { position: fixed; inset: 0; background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(10px); }
+        #hud.active { display: flex; }
+        .hud-card { width: 85%; max-width: 320px; background: #000; border: 2px solid var(--primary); border-radius: 20px; padding: 30px; font-family: 'Orbitron'; text-align: center; }
+        .btn { padding: 18px; border-radius: 14px; border: none; font-family: 'Orbitron'; font-weight: 700; width: 100%; cursor: pointer; margin-top: 10px; font-size: 0.85rem; }
+        .btn-start { background: linear-gradient(45deg, var(--primary), #3a7bd5); color: #fff; }
+        .btn-stop { background: #1a1a1a; color: var(--danger); border: 1px solid var(--danger); }
+        .btn-reset-plan { padding: 8px; font-size: 0.55rem; background: #1f2937; color: #9ca3af; border: 1px solid #374151; margin-top: 10px; border-radius: 6px; }
+        input, select { background: #161b22; border: 1px solid #30363d; color: #fff; padding: 12px; border-radius: 10px; width: 100%; font-family: 'Orbitron'; margin-top: 5px; font-size: 0.75rem; }
+        label { color: var(--primary); font-size: 0.6rem; font-weight: 700; display: block; text-align: left; margin-top: 8px; text-transform: uppercase; }
+        .plan-toggle { width: auto; display: inline-block; margin: 0; }
+    </style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="hud-card">
+        <div id="hud-status" style="color:var(--primary); font-size:1.1rem; margin-bottom:15px;">SNIPING...</div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:0.8rem;"><span>EXIT</span><span id="h-exit" style="color:var(--primary)">--</span></div>
+        <div style="display:flex; justify-content:space-between; font-size:0.8rem;"><span>PROFIT</span><span id="h-profit">--</span></div>
+        <button id="hud-reset-btn" class="btn" style="display:none; background:var(--success); color:#000; margin-top:20px;" onclick="resetSession()">NEW SESSION</button>
+    </div>
+</div>
+
+<div class="container">
+    <div class="card">
+        <div id="bal" style="font-family:'Orbitron'; font-size:1.5rem;">$0.00</div>
+        <div id="profit-line" style="font-size:0.7rem; color:var(--primary); font-weight:700;">PROFIT: $0.00</div>
+    </div>
+
+    <div class="card" id="main-monitor">
+        <div class="ghost-badge">VIRTUAL TRADE ACTIVE</div>
+        <div id="digit">--</div>
+        <div class="dot-grid" id="dots"></div>
+        <div id="status" style="font-size:0.6rem; color:var(--primary); font-weight:bold;">LEDGER SYSTEM READY</div>
+        <div class="heatmap" id="heatmap">
+            <div class="h-item">0</div><div class="h-item">1</div><div class="h-item">2</div><div class="h-item">3</div><div class="h-item">4</div>
+            <div class="h-item">5</div><div class="h-item">6</div><div class="h-item">7</div><div class="h-item">8</div><div class="h-item">9</div>
+        </div>
+    </div>
+
+    <div class="card" style="border-color: var(--ghost);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label style="margin:0; font-size: 0.75rem; color: var(--ghost);">TARGET PLAN MODE</label>
+            <input type="checkbox" id="plan-mode-toggle" class="plan-toggle" onchange="togglePlanMode()">
+        </div>
+        
+        <div id="plan-settings" style="display:none; flex-direction:column;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:10px;">
+                <div>
+                    <label>DAY</label>
+                    <select id="plan-day" onchange="updatePlanUI()"></select>
+                </div>
+                <div>
+                    <label>TAKE PROFIT</label>
+                    <input type="text" id="plan-target" value="$1.39" disabled style="color:var(--success); background:#000;">
+                </div>
+            </div>
+            
+            <div class="plan-table-container">
+                <table id="plan-table">
+                    <thead>
+                        <tr><th>DAY</th><th>BAL</th><th>TARGET</th><th>EXP BAL</th><th>ACHIEVED</th></tr>
+                    </thead>
+                    <tbody id="plan-table-body"></tbody>
+                </table>
+            </div>
+            <button class="btn-reset-plan" onclick="resetChallengeProgress()">RESET ENTIRE CHALLENGE</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+            <div><label>STRATEGY</label>
+                <select id="trade-mode">
+                    <option value="MATCH_EVEN" selected>TARGET EVEN</option>
+                    <option value="MATCH_ODD">TARGET ODD</option>
+                </select>
+            </div>
+            <div><label>STRIKE</label><input type="number" id="limit" value="3"></div>
+            <div><label>STAKE</label><input type="number" id="stake" value="1.00"></div>
+            <div><label>MARTINGALE</label><input type="number" id="m_factor" value="2.1" step="0.1"></div>
+        </div>
+        <select id="vol-select" onchange="changeMarket()" style="margin-top:10px;"><option>Fetching Markets...</option></select>
+        <input type="password" id="token" placeholder="API TOKEN" style="margin-top:10px;" onchange="saveToken()">
+        <button id="main-btn" class="btn btn-start" onclick="handleAction()">ENGAGE LEDGER V72</button>
+    </div>
+
+    <div class="card" style="padding: 10px;">
+        <label style="margin-top:0; margin-bottom:5px;">Trade Log (Last 20)</label>
+        <div class="ledger-container">
+            <table id="trade-ledger">
+                <thead><tr><th style="text-align:left;">MODE</th><th style="text-align:left;">EXIT</th><th style="text-align:left;">STAKE</th><th style="text-align:left;">PROFIT</th></tr></thead>
+                <tbody id="ledger-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let ws, running = false, busy = false, session = 0, currentStake = 1.0, streak = 0;
+    let isGhosting = true, stats = Array(10).fill(0), pingTimer;
+    
+    const planTargets = [1.39, 1.59, 1.81, 2.06, 2.35, 2.67, 3.05, 3.47, 3.95, 4.50, 
+                         5.13, 5.85, 6.66, 7.59, 8.65, 9.85, 11.22, 12.78, 14.57, 16.59, 
+                         18.91, 21.54, 24.54, 27.96, 31.85, 36.29, 41.34, 47.10, 53.66, 61.13];
+
+    let planStatus = JSON.parse(localStorage.getItem('ledger_v72_progress')) || Array(30).fill(false);
+
+    function initPlanUI() {
+        const daySelect = document.getElementById('plan-day');
+        const planTableBody = document.getElementById('plan-table-body');
+        planTableBody.innerHTML = "";
+        daySelect.innerHTML = "";
+        let dynamicBalance = 10;
+
+        planTargets.forEach((t, i) => {
+            let opt = document.createElement('option');
+            opt.value = i + 1;
+            opt.innerText = "Day " + (i + 1);
+            daySelect.appendChild(opt);
+
+            let expectedBal = dynamicBalance + t;
+            let row = document.createElement('tr');
+            row.id = `plan-row-${i}`;
+            row.innerHTML = `
+                <td>${i + 1}</td>
+                <td>${dynamicBalance.toFixed(2)}</td>
+                <td style="color:var(--ghost);">${t.toFixed(2)}</td>
+                <td>${expectedBal.toFixed(2)}</td>
+                <td id="plan-status-${i}">${planStatus[i] ? '<span class="win">YES</span>' : '--'}</td>
+            `;
+            if(planStatus[i]) row.style.borderLeft = "3px solid var(--success)";
+            planTableBody.appendChild(row);
+            dynamicBalance = expectedBal;
+        });
+
+        const lastDone = planStatus.lastIndexOf(true);
+        daySelect.value = Math.min(lastDone + 2, 30); 
+        
+        const savedToken = localStorage.getItem('ledger_v72_token');
+        if(savedToken) document.getElementById('token').value = savedToken;
+        
+        updatePlanUI();
+    }
+
+    function saveToken() { localStorage.setItem('ledger_v72_token', document.getElementById('token').value); }
+
+    function togglePlanMode() {
+        const isChecked = document.getElementById('plan-mode-toggle').checked;
+        document.getElementById('plan-settings').style.display = isChecked ? 'flex' : 'none';
+        if(isChecked) updatePlanUI();
+    }
+
+    function updatePlanUI() {
+        const dayIdx = parseInt(document.getElementById('plan-day').value) - 1;
+        document.getElementById('plan-target').value = "$" + planTargets[dayIdx];
+        document.querySelectorAll('#plan-table-body tr').forEach(r => r.classList.remove('plan-active-row'));
+        const activeRow = document.getElementById(`plan-row-${dayIdx}`);
+        if(activeRow) {
+            activeRow.classList.add('plan-active-row');
+            activeRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
+    function resetChallengeProgress() {
+        if(confirm("Are you sure you want to clear ALL 30-day progress? This cannot be undone.")) {
+            planStatus = Array(30).fill(false);
+            localStorage.removeItem('ledger_v72_progress');
+            initPlanUI();
+        }
+    }
+
+    const dotElems = [];
+    const dBox = document.getElementById('dots');
+    for(let i=0; i<5; i++) { let d = document.createElement('div'); d.className='dot'; dBox.appendChild(d); dBox.appendChild(d); dotElems.push(d); }
+
+    function handleAction() { if(!running) boot(); else stop(); }
+
+    function resetSession() {
+        session = 0; streak = 0; busy = false; isGhosting = true;
+        currentStake = parseFloat(document.getElementById('stake').value);
+        document.getElementById('profit-line').innerText = "PROFIT: $0.00";
+        document.getElementById('ledger-body').innerHTML = "";
+        document.getElementById('hud').classList.remove('active');
+        document.getElementById('hud-reset-btn').style.display = "none";
+        document.getElementById('main-monitor').classList.remove('ghost-active');
+        document.getElementById('status').innerText = "LEDGER SYSTEM READY";
+        if(!running) boot(); 
+    }
+
+    function changeMarket() {
+        if(running && ws?.readyState === 1) {
+            streak = 0; updateDots(0); stats.fill(0);
+            document.getElementById('main-monitor').classList.remove('ghost-active');
+            ws.send(JSON.stringify({forget_all:'ticks'}));
+            ws.send(JSON.stringify({ticks: document.getElementById('vol-select').value, subscribe: 1}));
+        }
+    }
+
+    function boot() {
+        const t = document.getElementById('token').value;
+        if(!t) return alert("Token Required");
+        ws = new WebSocket('wss://ws.binaryws.com/websockets/v3?app_id=126967');
+        
+        ws.onopen = () => { 
+            ws.send(JSON.stringify({authorize: t})); 
+            ws.send(JSON.stringify({active_symbols: "brief"})); 
+            if(pingTimer) clearInterval(pingTimer);
+            pingTimer = setInterval(() => { if(ws.readyState===1) ws.send(JSON.stringify({ping:1})); }, 15000);
+        };
+        
+        ws.onmessage = (e) => {
+            const r = JSON.parse(e.data);
+            
+            if (r.msg_type === 'balance') {
+                document.getElementById('bal').innerText = `$${r.balance.balance.toFixed(2)}`;
+            }
+            
+            if (r.msg_type === 'active_symbols') {
+                const s = document.getElementById('vol-select'); s.innerHTML = "";
+                r.active_symbols.filter(x => x.market === 'synthetic_index').forEach(x => {
+                    let o = document.createElement('option'); o.value = x.symbol; o.innerText = x.display_name; s.appendChild(o);
+                });
+                return;
+            }
+            
+            if(r.msg_type === 'authorize') {
+                if (document.getElementById('plan-mode-toggle').checked && r.authorize.balance < 10) {
+                    alert("Plan Mode Denied: At least $10.00 capital required.");
+                    stop(); return;
+                }
+                running = true; 
+                currentStake = parseFloat(document.getElementById('stake').value);
+                document.getElementById('main-btn').innerText = "SHUTDOWN ENGINE";
+                document.getElementById('main-btn').className = "btn btn-stop";
+                document.getElementById('bal').innerText = `$${r.authorize.balance.toFixed(2)}`;
+                
+                ws.send(JSON.stringify({balance: 1, subscribe: 1}));
+                ws.send(JSON.stringify({ticks: document.getElementById('vol-select').value, subscribe: 1}));
+            }
+            
+            if(r.tick && running && !busy) {
+                const v = parseInt(r.tick.quote.toString().slice(-1));
+                document.getElementById('digit').innerText = v;
+                stats[v]++;
+                const max = Math.max(...stats);
+                document.querySelectorAll('.h-item').forEach((item, idx) => {
+                    item.className = (stats[idx] === max && max > 0) ? 'h-item hot' : 'h-item';
+                });
+                
+                const mode = document.getElementById('trade-mode').value;
+                const isEven = (v % 2 === 0);
+                const limit = parseInt(document.getElementById('limit').value);
+                
+                if(mode==='MATCH_EVEN') { 
+                    if(!isEven) streak++; else streak=0; 
+                } else if(mode==='MATCH_ODD') { 
+                    if(isEven) streak++; else streak=0; 
+                }
+                
+                updateDots(streak);
+                
+                const monitor = document.getElementById('main-monitor');
+                const statusText = document.getElementById('status');
+                
+                if (streak === limit && !isGhosting) {
+                    fire();
+                } 
+                else if (streak === limit && isGhosting) {
+                    monitor.classList.add('ghost-active');
+                    statusText.innerText = "VIRTUAL TRADE PLACED...";
+                } 
+                else if (streak === limit + 1 && isGhosting && monitor.classList.contains('ghost-active')) {
+                    statusText.innerText = "VIRTUAL LOSS DETECTED. SNIPING!";
+                    fire();
+                } 
+                else if (streak === 0 && monitor.classList.contains('ghost-active')) {
+                    monitor.classList.remove('ghost-active');
+                    statusText.innerText = "VIRTUAL WIN. AWAITING NEW SETUP...";
+                }
+            }
+            
+            if(r.msg_type === 'proposal_open_contract' && r.proposal_open_contract.is_sold) finish(r.proposal_open_contract);
+        };
+    }
+
+    function updateDots(c) { dotElems.forEach((d,i) => d.className = (i < c) ? 'dot active' : 'dot'); }
+    
+    function stop() { 
+        running = false; 
+        if(ws) ws.close(); 
+        document.getElementById('main-btn').innerText = "ENGAGE LEDGER V72"; 
+        document.getElementById('main-btn').className = "btn btn-start"; 
+        document.getElementById('status').innerText = "SYSTEM DISENGAGED";
+        document.getElementById('main-monitor').classList.remove('ghost-active');
+    }
+
+    function fire() {
+        if(!running) return; busy = true;
+        const m = document.getElementById('trade-mode').value;
+        const type = m === 'MATCH_EVEN' ? 'DIGITEVEN' : 'DIGITODD';
+        
+        ws.send(JSON.stringify({
+            buy: 1, price: currentStake,
+            parameters: { amount: currentStake, basis: "stake", contract_type: type, currency: "USD", duration: 1, duration_unit: "t", symbol: document.getElementById('vol-select').value }
+        }));
+        ws.send(JSON.stringify({proposal_open_contract: 1, subscribe: 1}));
+        document.getElementById('hud').classList.add('active');
+    }
+
+    function addLedgerRow(mode, exit, stake, profit) {
+        const tbody = document.getElementById('ledger-body');
+        const row = tbody.insertRow(0);
+        row.innerHTML = `<td style="text-align:left;">${mode.replace('_',' ')}</td><td style="text-align:left;">${exit}</td><td style="text-align:left;">$${stake}</td><td style="text-align:left;" class="${profit >= 0 ? 'win' : 'loss'}">$${profit.toFixed(2)}</td>`;
+        if(tbody.rows.length > 20) tbody.deleteRow(20);
+    }
+
+    function finish(c) {
+        const p = parseFloat(c.profit); session = parseFloat((session + p).toFixed(2));
+        const exit = c.exit_tick_display_value.toString().slice(-1);
+        addLedgerRow(document.getElementById('trade-mode').value, exit, currentStake.toFixed(2), p);
+        
+        document.getElementById('h-exit').innerText = exit;
+        document.getElementById('h-profit').innerText = `$${p.toFixed(2)}`;
+        document.getElementById('h-profit').style.color = p >= 0 ? 'var(--success)' : 'var(--danger)';
+        document.getElementById('profit-line').innerText = `PROFIT: $${session.toFixed(2)}`;
+        
+        const mult = parseFloat(document.getElementById('m_factor').value);
+        if(p < 0) { 
+            currentStake = parseFloat((currentStake * mult).toFixed(2)); 
+            isGhosting = false; 
+        } else { 
+            currentStake = parseFloat(document.getElementById('stake').value); 
+            isGhosting = true; 
+        }
+        
+        if (document.getElementById('plan-mode-toggle').checked) {
+            const dayIdx = parseInt(document.getElementById('plan-day').value) - 1;
+            const targetProfit = planTargets[dayIdx];
+            
+            // Only trigger if target is met AND this specific day wasn't already logged as true
+            if (session >= targetProfit && !planStatus[dayIdx]) {
+                planStatus[dayIdx] = true;
+                localStorage.setItem('ledger_v72_progress', JSON.stringify(planStatus));
+                document.getElementById(`plan-status-${dayIdx}`).innerHTML = '<span class="win">YES</span>';
+                document.getElementById(`plan-row-${dayIdx}`).style.borderLeft = "3px solid var(--success)";
+                
+                // Slight delay on the alert so the UI finishes painting first
+                setTimeout(() => alert(`🎉 CHALLENGE COMPLETE: Day ${dayIdx + 1} Target Hit!`), 100);
+                
+                // Auto-advance dropdown to the next day
+                if (dayIdx < 29) {
+                    document.getElementById('plan-day').value = dayIdx + 2;
+                    updatePlanUI();
+                }
+                
+                // Clear the session profit so they start fresh on the new day
+                session = 0;
+                document.getElementById('profit-line').innerText = `PROFIT: $0.00`;
+                
+                // Safely shut down and FREE the busy lock
+                stop();
+                document.getElementById('hud').classList.remove('active');
+                document.getElementById('main-monitor').classList.remove('ghost-active');
+                document.getElementById('status').innerText = "DAY COMPLETE. READY FOR NEXT.";
+                streak = 0;
+                busy = false; // The crucial fix!
+                return;
+            }
+        }
+        
+        // Normal trade finish
+        setTimeout(() => { 
+            document.getElementById('hud').classList.remove('active'); 
+            document.getElementById('main-monitor').classList.remove('ghost-active'); 
+            document.getElementById('status').innerText = "LEDGER SYSTEM READY";
+            streak = 0; 
+            busy = false; 
+        }, 1200);
+    }
+
+    initPlanUI();
+</script>
+</body>
+</html>
